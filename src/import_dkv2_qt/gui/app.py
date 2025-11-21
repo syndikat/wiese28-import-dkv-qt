@@ -1,0 +1,163 @@
+# This file is part of import-dkv2-qt.
+#
+# Copyright (C) 2025 Quazgar <quazgar@posteo.de>
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The main app of import-dkv2-qt."""
+
+import importlib.resources as pkg_res
+import os
+import subprocess
+import shutil
+import sys
+from pathlib import Path
+
+from PyQt6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+
+def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
+    """File dialog wrapper.
+
+    Parameters
+    ----------
+    caption: str
+      Caption for the dialog.
+
+    filt: str
+      Filter string. See https://doc.qt.io/qt-6/qfiledialog.html#details for details.
+
+    save: bool, default=False
+      If False (the default), the file must exist.  Otherwise, it is allowed to enter a new
+      filename.
+    """
+    if save:
+        fun = QFileDialog.getSaveFileName
+    else:
+        fun = QFileDialog.getOpenFileName
+    f, _ = fun(None, caption, "", filt)
+    return Path(f) if f else None
+
+
+def import_to_dkv2(xlsx: Path, dkv2: Path):
+    # placeholder for actual import logic
+    QMessageBox.information(
+        None, "Import", f"Importing {xlsx.name} → {dkv2.name}"
+    )
+
+
+def open_like_doubleclick(file_path: Path) -> None:
+    """Open the file at ``file_path`` as it was doubleclicked in a file browser.
+
+    This function returns nearly immediately, the programm running the file runs in a separate
+    process.
+
+    Parameters
+    ----------
+
+    file_path: Path
+      The file to be opened.
+    """
+
+    if not file_path.exists():
+        raise FileNotFoundError(file_path)
+
+    if sys.platform.startswith("win"):  # TODO: Untested
+        # Windows
+        os.startfile(str(file_path))
+
+    elif sys.platform == "darwin":  # TODO Untested
+        # macOS
+        subprocess.run(["open", file_path], check=False)
+
+    else:
+        # Linux / other Unix (requires xdg-utils)
+        subprocess.run(["xdg-open", file_path], check=False)
+
+
+class Main(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("XLSX → DKV2")
+        layout = QVBoxLayout(self)
+
+        self.label_intro = QLabel(
+            """
+            Import von bestehenden DK-Veträgen nach DKV2.
+
+            Ablauf:
+            1. Excel-Vorlage speichern und öffnen (oberer Button).
+            2. In diese Datei die Daten aus alten DK-Verträgen eingeben.
+            3. Datei speichern.
+            4. Mit dem zweiten Button diese Excel-Datei laden und DKV2-Datei auswählen, in die die
+               Daten importiert werden sollen.
+            """)
+        self.btn_template = QPushButton("Excel-Vorlage speichern und öffnen")
+        self.btn_import = QPushButton("Excel-Datei nach DKV2 importieren")
+        layout.addWidget(self.label_intro)
+        layout.addWidget(self.btn_template)
+        layout.addWidget(self.btn_import)
+
+        self.btn_template.clicked.connect(self.open_template)
+        self.btn_import.clicked.connect(self.import_xlsx)
+
+    def open_template(self):
+        """Open the template XLSX file its default application."""
+        res_dir = (pkg_res.files(__package__) / "../resources").resolve()
+        xlsx_template = res_dir / "template.xlsx"
+
+        target = choose_file(
+            "Speicherort für die  XLSX-Vorlagedatei",
+            "Excel-Dateien (*.xlsx)",
+            save=True)
+        print(target)
+        if not target:
+            return
+        shutil.copy2(xlsx_template, target)
+        open_like_doubleclick(target)
+
+    def import_xlsx(self):
+        """Open XLSX file, convert to structured data, open DKV2 Sqlite file, insert data there."""
+        xlsx = choose_file(
+            "Bitte XLSX-Datei mit den DK-Daten auswählen", "Excel-Dateien (*.xlsx)")
+        if not xlsx:
+            return
+        dkv2 = choose_file("Select DKV2 file", "DKV2 Files (*.dkv2)")
+        if dkv2:
+            import_to_dkv2(xlsx, dkv2)
+
+
+def main(args: list = sys.argv) -> int:
+    """Start the QApplication and show the main window, then return an exit code.
+
+    Returns
+    -------
+
+    exit_code: int
+    """
+    app = QApplication(sys.argv)
+    window = Main()
+    window.show()
+
+    return app.exec()

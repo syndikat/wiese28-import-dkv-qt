@@ -1,0 +1,5 @@
+# -*- mode:conf; -*-
+
+# Files to include in the package.
+
+include src/import-dkv2-qt/resources/*

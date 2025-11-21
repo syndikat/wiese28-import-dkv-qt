@@ -21,7 +21,12 @@
 
 import sys
 
-from gui.app import main
+from .gui.app import main as gui_main
+
+
+def main():
+    sys.exit(gui_main())
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

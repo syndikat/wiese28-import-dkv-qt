@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 # Project metadata (PEP 621)
 # ----------------------------------------------------------------------
 [project]
-name = "import-dkv2-qt"
+name = "import_dkv2_qt"
 version = "0.1.0"
 description = "Direktkredit-Daten nach DKV2 importieren aus XLSX- oder ODS-Dateien."
 readme = "README.md"
@@ -47,7 +47,7 @@ dependencies = [
 # Entry points (console scripts, GUI scripts, etc.)
 # ----------------------------------------------------------------------
 [project.scripts]
-import-dkv2-qt = "import-dkv2-qt.__main__:main"   # `python -m my_qt_app` will be exposed as a CLI
+dkv2-import = "import_dkv2_qt.import_dkv2_qt:main"
 
 # ----------------------------------------------------------------------
 # Optional: include package data, exclude tests, etc.
@@ -57,6 +57,5 @@ where = ["src"]
 exclude = ["tests*"]
 
 
-# (optional – ensure the LICENSE file is included in the sdist/wheel)
 [tool.setuptools.package-data]
-+"" = ["LICENSE.md"]
+import_dkv2_qt = ["resources/*"]
