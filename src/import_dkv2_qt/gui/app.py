@@ -36,6 +36,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..convert import import_to_dkv2
 from ..utils import xlsx
 
 
@@ -60,13 +61,6 @@ def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
         fun = QFileDialog.getOpenFileName
     f, _ = fun(None, caption, "", filt)
     return Path(f) if f else None
-
-
-def import_to_dkv2(xlsx: Path, dkv2: Path):
-    # placeholder for actual import logic
-    QMessageBox.information(
-        None, "Import", f"Importing {xlsx.name} → {dkv2.name}"
-    )
 
 
 def open_like_doubleclick(file_path: Path) -> None:
@@ -146,14 +140,21 @@ class Main(QWidget):
         if not filename_xlsx:
             return
         data = xlsx.read(filename_xlsx)
-        print(data)
-        from IPython import embed
-        embed()
 
-        os._exit(1)
-        dkv2 = choose_file("Select DKV2 file", "DKV2 Files (*.dkv2)")
-        if dkv2:
-            import_to_dkv2(xlsx, dkv2)
+        # print(data)
+        # from IPython import embed
+        # embed()
+
+        dkv2_orig = choose_file("DKV2 Datei, in die importiert werden soll",
+                                "DKV2 Dateien (*.dkdb)")
+        if not dkv2_orig:
+            return
+        dkv2_new = choose_file("Neuer Name für die DKV2 Datei", "DKV2 Dateien (*.dkdb)",
+                               save=True)
+        if not dkv2_new:
+            return
+        shutil.copy2(dkv2_orig, dkv2_new)
+        import_to_dkv2(data, dkv2_new)
 
 
 def main(args: list = sys.argv) -> int:

@@ -76,8 +76,8 @@ def read(filename: str | Path) -> list[dict]:
         result.append(creditor_dict)
 
     print(result)
-    from IPython import embed
-    embed()
+    # from IPython import embed
+    # embed()
 
 
 class CreditorIterator:
