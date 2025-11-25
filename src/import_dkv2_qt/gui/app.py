@@ -22,7 +22,6 @@
 import importlib.resources as pkg_res
 import os
 import subprocess
-import shutil
 import sys
 from pathlib import Path
 
@@ -37,7 +36,6 @@ from PyQt6.QtWidgets import (
 )
 
 from ..convert import import_to_dkv2
-from ..utils import xlsx
 
 
 def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
@@ -135,26 +133,21 @@ class Main(QWidget):
 
     def import_xlsx(self):
         """Open XLSX file, convert to structured data, open DKV2 Sqlite file, insert data there."""
-        filename_xlsx = choose_file(
-            "XLSX-Datei mit den DK-Daten", "Excel-Dateien (*.xlsx)")
+
+        filename_xlsx = choose_file("XLSX-Datei mit den DK-Daten", "Excel-Dateien (*.xlsx)")
         if not filename_xlsx:
             return
-        data = xlsx.read(filename_xlsx)
 
-        # print(data)
-        # from IPython import embed
-        # embed()
-
-        dkv2_orig = choose_file("DKV2 Datei, in die importiert werden soll",
-                                "DKV2 Dateien (*.dkdb)")
+        dkv2_orig = choose_file(
+            "DKV2 Datei, in die importiert werden soll", "DKV2 Dateien (*.dkdb)")
         if not dkv2_orig:
             return
-        dkv2_new = choose_file("Neuer Name für die DKV2 Datei", "DKV2 Dateien (*.dkdb)",
-                               save=True)
+
+        dkv2_new = choose_file("Neuer Name für die DKV2 Datei", "DKV2 Dateien (*.dkdb)", save=True)
         if not dkv2_new:
             return
-        shutil.copy2(dkv2_orig, dkv2_new)
-        import_to_dkv2(data, dkv2_new)
+
+        import_to_dkv2(filename_xlsx, dkv2_orig, dkv2_new)
 
 
 def main(args: list = sys.argv) -> int:

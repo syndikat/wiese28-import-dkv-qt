@@ -19,25 +19,39 @@
 
 """Actually importing data into DKV2."""
 
+import shutil
 from pathlib import Path
 
 from sqlalchemy import create_engine, MetaData, Table, select, insert
+from sqlalchemy.ext.automap import automap_base
+
 from sqlalchemy.orm import Session, registry
 
+from .utils import xlsx
 
-def import_to_dkv2(data: list[dict], filename_dkv2: Path):
+
+def import_to_dkv2(xlsx_filename: Path, dkv2_orig: Path, dkv2_new: Path):
     """Import the ``data`` into the DKV 2 database in ``filename_dkv2``.
 
     Parameters
     ----------
 
-    data: list[dict]
-      Data, as created by ``xlsx.read()``.
+    xlsx_filename: Path
+      Filename of the XLSX file with the data.  Will be parsed by ``xlsx.read()``.
 
-    filename_dkv2: Path
-      Filename of the Sqlite file, in which DKV2's data is stored.
+    dkv2_orig: Path
+      Filename of the original DKV2 Sqlite file.  Will not be changed.
+
+    dkv2_new: Path
+      Filename of the new Sqlite file, in which DKV2's data shall b4b stored.
     """
-    sql_mapper = SqlMapper(filename_dkv2)
+
+    data = xlsx.read(xlsx_filename)
+
+    shutil.copy2(dkv2_orig, dkv2_new)
+
+    sql_mapper = SqlMapper(dkv2_new)
+    sql_mapper.import_data(data)
 
 
 class SqlMapper:
@@ -50,30 +64,47 @@ class SqlMapper:
         filename: Path
           Filename of the DKV2 data file.
         """
-        self._engine = create_engine(
-            f"sqlite:///{filename.absolute}", echo=False)
+        self._engine = create_engine(f"sqlite:///{filename.absolute()}", echo=False)
 
-        # reflect existing tables
-        metadata = MetaData()
-        metadata.reflect(self._engine, only=["Kreditoren", "Vertraege", "Buchungen"])
-        kreditoren_tbl = metadata.tables["Kreditoren"]
-        vertraege_tbl = metadata.tables["Vertraege"]
-        buchungen_tbl = metadata.tables["Buchungen_Tbl"]
+        Base = automap_base()
+        Base.prepare(self._engine, reflect=True)  # , only=["Kreditoren", "Vertraege", "Buchungen"])
 
-        # ORM mapping
-        mapper_registry = registry()
+        self.Kreditor = Base.classes.Kreditoren   # note: table name lower‑cased by default
+        self.Vertrag = Base.classes.Vertraege
+        self.Buchung = Base.classes.Buchungen
+        # # reflect existing tables
+        # metadata = MetaData()
+        # metadata.reflect(self._engine, only=["Kreditoren", "Vertraege", "Buchungen"])
+        # kreditoren_tbl = metadata.tables["Kreditoren"]
+        # vertraege_tbl = metadata.tables["Vertraege"]
+        # buchungen_tbl = metadata.tables["Buchungen"]
+
+        # # ORM mapping, populate classes
+        # mapper_registry = registry()
 
         # class Kreditor:
         #     pass
+        # mapper_registry.map_imperatively(Kreditor, kreditoren_tbl)
+        # self.Vertrag = mapper_registry.map_imperatively(type("Vertrag", (), {}), vertraege_tbl)
+        # self.Buchung = mapper_registry.map_imperatively(type("Buchung", (), {}), buchungen_tbl)
+        # self.Kreditor = Kreditor
 
-        # class Vertrag:
-        #     pass
+    def import_data(self, data: list[dict]) -> None:
+        """Import the given data into the SQL database.
 
-        # class Buchung:
-        #     pass
+        Parameters
+        ----------
+        data : list[dict]
 
-        Kreditor = mapper_registry.map_imperatively(type("Kreditor", (object,), {}), kreditoren_tbl)
-        Vertrag = mapper_registry.map_imperatively(type("Vertrag", (object,), {}), vertraege_tbl)
-        Buchung = mapper_registry.map_imperatively(type("Buchung", (object,), {}), buchungen_tbl)
+        """
+        with Session(self._engine) as sess:
+            for el_data in data:
+                el_dict = el_data.copy()
+                el_id = el_dict.pop("id_kreditor")
+                k = self.Kreditor(**el_dict)
+                print(el_id)
+                sess.add(k)
+            sess.commit()
+
         from IPython import embed
         embed()
