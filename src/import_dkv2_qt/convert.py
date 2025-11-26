@@ -29,6 +29,10 @@ from sqlalchemy.orm import Session, registry
 
 from .utils import xlsx
 
+_VERSIONS_OK = {  # Should work for these versions.
+    "16",
+}
+
 
 def import_to_dkv2(xlsx_filename: Path, dkv2_orig: Path, dkv2_new: Path):
     """Import the ``data`` into the DKV 2 database in ``filename_dkv2``.
@@ -67,27 +71,14 @@ class SqlMapper:
         self._engine = create_engine(f"sqlite:///{filename.absolute()}", echo=False)
 
         Base = automap_base()
-        Base.prepare(self._engine, reflect=True)  # , only=["Kreditoren", "Vertraege", "Buchungen"])
-
-        self.Kreditor = Base.classes.Kreditoren   # note: table name lower‑cased by default
+        Base.prepare(autoload_with=self._engine, reflect=True)
+        self.Kreditor = Base.classes.Kreditoren
         self.Vertrag = Base.classes.Vertraege
         self.Buchung = Base.classes.Buchungen
-        # # reflect existing tables
-        # metadata = MetaData()
-        # metadata.reflect(self._engine, only=["Kreditoren", "Vertraege", "Buchungen"])
-        # kreditoren_tbl = metadata.tables["Kreditoren"]
-        # vertraege_tbl = metadata.tables["Vertraege"]
-        # buchungen_tbl = metadata.tables["Buchungen"]
 
-        # # ORM mapping, populate classes
-        # mapper_registry = registry()
-
-        # class Kreditor:
-        #     pass
-        # mapper_registry.map_imperatively(Kreditor, kreditoren_tbl)
-        # self.Vertrag = mapper_registry.map_imperatively(type("Vertrag", (), {}), vertraege_tbl)
-        # self.Buchung = mapper_registry.map_imperatively(type("Buchung", (), {}), buchungen_tbl)
-        # self.Kreditor = Kreditor
+        for MappedClass in (self.Kreditor, self.Vertrag, self.Buchung):
+            MappedClass.__table__.c.id.autoincrement = True
+            MappedClass.__table__.c.id.nullable = False
 
     def import_data(self, data: list[dict]) -> None:
         """Import the given data into the SQL database.
@@ -97,14 +88,70 @@ class SqlMapper:
         data : list[dict]
 
         """
+        self.check_db()
+        kreds = []
         with Session(self._engine) as sess:
             for el_data in data:
-                el_dict = el_data.copy()
-                el_id = el_dict.pop("id_kreditor")
-                k = self.Kreditor(**el_dict)
-                print(el_id)
-                sess.add(k)
+                kred, kred_id = self._build_Kreditor(el_data)
+                kreds.append(kred)
+            sess.add_all(kreds)
             sess.commit()
 
         from IPython import embed
         embed()
+
+    def check_db(self):
+        """Check if the configured database can be worked with, return status information.
+
+        # Returns
+        # -------
+
+        # out: dict[str, int]
+        #   The last used IDs.  One entry for each of:
+        #   - ``Kreditoren``
+        #   - ``Vertraege``
+        #   - ``Buchungen``
+        """
+
+        Base = automap_base()
+        Base.prepare(self._engine, reflect=True)
+        Meta = Base.classes.Meta
+        # from IPython import embed
+        # embed()
+
+        # LastIDs = Base.classes.sqlite_sequence
+        # result = {
+        #     "Kreditoren": 0,
+        #     "Vertraege": 0,
+        #     "Buchungen": 0,
+        # }
+        with Session(self._engine) as sess:
+            stmt = select(Meta).where(Meta.Name == "Version")
+            version_row = sess.scalar(stmt)
+            if version_row is None:
+                raise ValueError("Could not find version of database.")
+            # version_row is an instance of Meta; access column as attribute
+            if version_row.Wert not in _VERSIONS_OK:
+                raise ValueError("Database does not have one of the expected versions.")
+
+            # for name in result.keys():
+            #     stmt = select(LastIDs).where(LastIDs.name == name)
+            #     if row := sess.scalar(stmt):
+            #         result[name] = row.seq
+
+        # from IPython import embed
+        # embed()
+
+    def _build_Kreditor(self, data: dict) -> tuple[object, int]:
+        """Build a ``self.Kreditor`` from the data.  Also returns the given ID.
+
+        Returns
+        -------
+        out: tuple[self.Kreditor, int]
+          The created Kreditor, and its ID (from ``data``, not the database).
+        """
+        data_copy = data.copy()
+        kred_id = data_copy.pop("id_kreditor")
+        kreditor = self.Kreditor(**data_copy)
+
+        return (kreditor, kred_id)

@@ -40,19 +40,19 @@ from openpyxl.utils import get_column_letter
 _DATA_MODEL = {
     "DK-Gebende": {
         "id_kreditor": {"type": int},
-        "Vorname": {"type": int},
-        "Nachname": {"type": int},
-        "Strasse": {"type": int},
-        "Plz": {"type": int},
-        "Stadt": {"type": int},
-        "Land": {"type": int},
-        "Telefon": {"type": int},
-        "Email": {"type": int},
-        "Anmerkung": {"type": int},
-        "Kontakt": {"type": int},
-        "Buchungskonto": {"type": int},
-        "IBAN": {"type": int},
-        "BIC": {"type": int},
+        "Vorname": {"type": str},
+        "Nachname": {"type": str},
+        "Strasse": {"type": str},
+        "Plz": {"type": str},
+        "Stadt": {"type": str},
+        "Land": {"type": str},
+        "Telefon": {"type": str},
+        "Email": {"type": str},
+        "Anmerkung": {"type": str},
+        "Kontakt": {"type": str},
+        "Buchungskonto": {"type": str},
+        "IBAN": {"type": str},
+        "BIC": {"type": str},
     },
     "DK-Verträge": {
     }
@@ -75,7 +75,7 @@ def read(filename: str | Path) -> list[dict]:
             break
         result.append(creditor_dict)
 
-    print(result)
+    # print (result)
     # from IPython import embed
     # embed()
     return result
