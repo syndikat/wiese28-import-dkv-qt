@@ -30,8 +30,10 @@ contracts.
 
 """
 
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
+
 from openpyxl import Workbook, load_workbook
 from openpyxl.utils import get_column_letter
 
@@ -55,6 +57,17 @@ _DATA_MODEL = {
         "BIC": {"type": str},
     },
     "DK-Verträge": {
+        "KreditorId": {"type": int},
+        "Kennung": {"type": str},
+        "Anmerkung": {"type": str},
+        "ZSatz": {"type": float},
+        "Betrag": {"type": float},
+        "thesaurierend": {"type": bool},
+        "Vertragsdatum": {"type": date},
+        "Kfrist": {"type": int},
+        "LaufzeitEnde": {"type": date},
+        "Importjahr": {"type": int},
+        "Saldo": {"type": float},
     }
 }
 
