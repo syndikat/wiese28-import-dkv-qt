@@ -33,8 +33,9 @@ contracts.
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
-from openpyxl import Workbook, load_workbook
+from openpyxl import Cell, Workbook, load_workbook
 from openpyxl.utils import get_column_letter
 
 
@@ -61,13 +62,13 @@ _DATA_MODEL = {
         "Kennung": {"type": str},
         "Anmerkung": {"type": str},
         "ZSatz": {"type": float},
-        "Betrag": {"type": float},
+        "Betrag": {"type": "currency"},
         "thesaurierend": {"type": bool},
         "Vertragsdatum": {"type": date},
         "Kfrist": {"type": int},
         "LaufzeitEnde": {"type": date},
         "Importjahr": {"type": int},
-        "Saldo": {"type": float},
+        "Saldo": {"type": "currency"},
     }
 }
 
@@ -116,10 +117,7 @@ class CreditorIterator:
         for name, content in _DATA_MODEL["DK-Gebende"].items():
             col = self._get_column(sheetname="DK-Gebende", name=name)
             pos = f"{col}{idx}"
-            data = self._ws_creditor[pos].value
-            if data is not None and not isinstance(data, content["type"]):
-                raise ValueError(f"Wrong type of data in cell {pos}.")
-            result[name] = data
+            result[name] = self.cast(self._ws_creditor[pos], content["type"])
         return result
 
     @lru_cache(maxsize=2000)
@@ -146,3 +144,42 @@ class CreditorIterator:
             if name == cell.value:
                 return get_column_letter(cell.column)
         raise ValueError(f"Name '{name}' not found in sheet '{sheetname}'.")
+
+    @staticmethod
+    def cast(cell: Cell, typ: object) -> Any:
+        """Cast the cell's content to the specified type.
+
+        Empty cells always return None.
+
+        Parameters
+        ----------
+        cell : Cell
+          Cell whose content shall be cast.
+
+        typ: object
+          The type to cast to.
+
+
+        Returns
+        -------
+        out : Any
+          The value, cast into the matching type.
+        """
+        value = cell.value
+
+        # Simple cases.
+        if value is None:
+            return value
+        if isinstance(value, typ):
+            return value
+
+        # "Normal" casting.
+        if typ in {int, float, str}:
+            return typ(value)
+
+        # Special cases.
+        if typ == date:
+            pass
+        elif typ == "currency":
+            pass
+        raise ValueError(f"Wrong type of data in cell {cell}. Value: {value}, type: {typ}")
