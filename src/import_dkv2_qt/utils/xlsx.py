@@ -30,13 +30,14 @@ contracts.
 
 """
 
-from datetime import date
+from openpyxl.utils import get_column_letter
+from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from openpyxl import Cell, Workbook, load_workbook
-from openpyxl.utils import get_column_letter
+from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import Cell
 
 
 # The data model as nested dicts.  sheetname > columnname > type information
@@ -82,43 +83,69 @@ def read(filename: str | Path) -> list[dict]:
       List of dicts, which represent a creditor.  Each ``creditor["contracts"]`` is a list of
       contract data.
     """
-    workbook = load_workbook(filename)
-    result = []
-    for creditor_dict in CreditorIterator(workbook):
-        if creditor_dict["id_kreditor"] is None:
-            break
-        result.append(creditor_dict)
-
-    # print (result)
-    # from IPython import embed
-    # embed()
+    handler = XLSXHandler(filename)
+    result = handler.get_DKV2()
     return result
 
 
-class CreditorIterator:
-    def __init__(self, workbook: Workbook):
-        self._workbook = workbook
-        self._ws_creditor = workbook.get_sheet_by_name("DK-Gebende")
-        self._ws_contract = workbook.get_sheet_by_name("DK-Verträge")
-        self._last_row = 0
+class XLSXHandler:
+    def __init__(self, filename: str | Path):
+        self._workbook = load_workbook(filename)
 
-    def __iter__(self):
-        return self
+    def get_DKV2(self):
+        """Extract the data contained in the XLSX file."""
+        kreditoren: list[dict] = []
+        verträge: list[dict] = []
 
-    def __next__(self):
-        """Yield the next Creditor."""
-        idx = self._last_row + 1
-        # Skip rows with content in first (hidden) column.
-        while self._ws_creditor[f"A{idx}"].value:
-            idx += 1
-        print(idx)
-        self._last_row = idx
-        result = {}
-        for name, content in _DATA_MODEL["DK-Gebende"].items():
-            col = self._get_column(sheetname="DK-Gebende", name=name)
-            pos = f"{col}{idx}"
-            result[name] = self.cast(self._ws_creditor[pos], content["type"])
-        return result
+        # 1. Iterate over all sheets, convert and gather data.
+        sheets = [
+            {"sheet_name": "DK-Gebende", "target": kreditoren},
+            {"sheet_name": "DK-Verträge", "target": verträge},
+        ]
+
+        for sheet_meta in sheets:
+            sheet_name, target = sheet_meta["sheet_name"], sheet_meta["target"]
+
+            sheet = self._workbook.get_sheet_by_name(sheet_name)
+
+            for idx in range(1, sheet.max_row + 1):
+                # Skip rows with content in first (hidden) column.  Data rows have empty cells in
+                # the first column.
+                if sheet[f"A{idx}"].value:
+                    continue
+                row_data = {}
+
+                for name, content in _DATA_MODEL[sheet_name].items():
+                    col = self._get_column(sheetname=sheet_name, name=name)
+                    pos = f"{col}{idx}"
+                    row_data[name] = self.cast(sheet[pos], content["type"])
+                if sheet_name == "DK-Gebende" and row_data["id_kreditor"] is None:
+                    # Skip lines without ID
+                    continue
+                target.append(row_data)
+        # print(str(kreditoren))
+        # print(str(verträge))
+
+        # 2. Attach Verträge to Kreditoren.
+        to_delete = []
+        ids_seen = set()
+        for kred in kreditoren:
+            k_id = kred["id_kreditor"]
+            if k_id in ids_seen:
+                raise ValueError(f"Kreditor ID is not unique: {k_id}")
+            ids_seen.add(k_id)
+            kred["contracts"] = []
+            for vertrag in verträge:
+                if vertrag["KreditorId"] == k_id:
+                    to_delete.append(vertrag)
+                    kred["contracts"].append(vertrag)
+        for item in to_delete:
+            verträge.remove(item)
+        if len(verträge):
+            raise ValueError("Found contracts which could be assigned to creditors.")
+
+        # Return enriched Kreditoren.
+        return kreditoren
 
     @lru_cache(maxsize=2000)
     def _get_column(self, sheetname: str, name: str) -> str:
@@ -157,8 +184,16 @@ class CreditorIterator:
           Cell whose content shall be cast.
 
         typ: object
-          The type to cast to.
-
+          The type to cast to.  Known types are:
+          - int, float, str: Simple casting
+          - bool:
+            - ``None``, 0, "Nein", "Falsch", "no", "False" (all case insensitive) -> ``False``
+            - 1, "ja", "WAHR", "yes", "True" (all case insensitive) -> ``True``
+            - everything else raises an error
+          - ``datetime.date``: Parsing to a date object
+          - "currency": Input should be interpretable as a real numeric, result is an integer,
+            representing 1/100 units of a currency.  For example, `1.23` will be returned as
+            ``123``.
 
         Returns
         -------
@@ -166,20 +201,74 @@ class CreditorIterator:
           The value, cast into the matching type.
         """
         value = cell.value
+        castError = ValueError(
+            f"Could not convert to {typ!s} the value of cell {cell.coordinate!s}: {value!s}")
 
         # Simple cases.
         if value is None:
             return value
-        if isinstance(value, typ):
-            return value
+        if isinstance(typ, type) and isinstance(value, typ):
+            if not typ is date:
+                return value
 
         # "Normal" casting.
-        if typ in {int, float, str}:
+        if typ in {float, str}:
             return typ(value)
 
+        # Slightly more error handling for integers.
+        if typ is int:
+            if isinstance(value, int):
+                return value
+            cast_float = float(value)
+            rounded = round(cast_float)
+            if rounded != cast_float:
+                raise castError
+            return rounded
+
         # Special cases.
-        if typ == date:
-            pass
+        if typ is date:
+            if type(value) is date:
+                return date
+            if isinstance(value, datetime):
+                return date(value.year, value.month, value.day)
+            if isinstance(value, str):
+                # We only try ISO 8601 and German.
+                try:
+                    return date.fromisoformat(value)
+                except ValueError:
+                    pass
+                try:
+                    value = datetime.strptime(value, "%d.%m.%Y")
+                    return date(value.year, value.month, value.day)
+                except ValueError:
+                    pass
+            raise castError
+        elif typ is bool:
+            if isinstance(value, bool):
+                return value
+            if value is None:
+                return False
+            if isinstance(value, (float, int)):
+                if value == 0:
+                    return False
+                if value == 1:
+                    return True
+                else:
+                    raise castError
+            if isinstance(value, str):
+                if value.lower() in {"nein", "falsch", "no", "false"}:
+                    return False
+                if value.lower() in {"ja", "wahr", "yes", "true"}:
+                    return True
+                else:
+                    raise castError
+            raise castError
         elif typ == "currency":
-            pass
-        raise ValueError(f"Wrong type of data in cell {cell}. Value: {value}, type: {typ}")
+            # Decimal representation should have only about 2 digits after the dot.
+            value = float(value) * 100
+            difference = value - round(value)
+            if abs(difference) > 0.1:
+                raise castError
+            return round(value)
+
+        raise castError
