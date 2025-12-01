@@ -89,16 +89,11 @@ class SqlMapper:
 
         """
         self.check_db()
-        kreds = []
         with Session(self._engine) as sess:
             for el_data in data:
-                kred, kred_id = self._build_Kreditor(el_data)
-                kreds.append(kred)
-            sess.add_all(kreds)
+                objects = self._build_objects(el_data)
+                sess.add_all(objects)
             sess.commit()
-
-        from IPython import embed
-        embed()
 
     def check_db(self):
         """Check if the configured database can be worked with, return status information.
@@ -116,15 +111,7 @@ class SqlMapper:
         Base = automap_base()
         Base.prepare(self._engine, reflect=True)
         Meta = Base.classes.Meta
-        # from IPython import embed
-        # embed()
 
-        # LastIDs = Base.classes.sqlite_sequence
-        # result = {
-        #     "Kreditoren": 0,
-        #     "Vertraege": 0,
-        #     "Buchungen": 0,
-        # }
         with Session(self._engine) as sess:
             stmt = select(Meta).where(Meta.Name == "Version")
             version_row = sess.scalar(stmt)
@@ -134,24 +121,34 @@ class SqlMapper:
             if version_row.Wert not in _VERSIONS_OK:
                 raise ValueError("Database does not have one of the expected versions.")
 
-            # for name in result.keys():
-            #     stmt = select(LastIDs).where(LastIDs.name == name)
-            #     if row := sess.scalar(stmt):
-            #         result[name] = row.seq
-
-        # from IPython import embed
-        # embed()
-
-    def _build_Kreditor(self, data: dict) -> tuple[object, int]:
-        """Build a ``self.Kreditor`` from the data.  Also returns the given ID.
+    def _build_objects(self, data: dict) -> list:
+        """Build all ORM objects from the data.
 
         Returns
         -------
         out: tuple[self.Kreditor, int]
           The created Kreditor, and its ID (from ``data``, not the database).
         """
+        result = []
         data_copy = data.copy()
         kred_id = data_copy.pop("id_kreditor")
+        contracts = data_copy.pop("contracts")
         kreditor = self.Kreditor(**data_copy)
+        result.append(kreditor)
+        for contract in contracts:
+            contract = contract.copy()
+            if not contract.pop("KreditorId") == kred_id:
+                raise ValueError(f"Wrong KreditorId found: {contract!s}")
+            importjahr = contract.pop("Importjahr")
+            saldo = contract.pop("Saldo")
+            vertrag = self.Vertrag(**contract)
+            # from IPython import embed
+            # embed()
+            vertrag.kreditoren = kreditor
+            # vertrag.KreditorId = kreditor
+            result.append(vertrag)
+            # # TODO Buchungen
+            # from IPython import embed
+            # embed()
 
-        return (kreditor, kred_id)
+        return result

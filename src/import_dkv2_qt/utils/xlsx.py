@@ -95,6 +95,7 @@ class XLSXHandler:
     def get_DKV2(self):
         """Extract the data contained in the XLSX file."""
         kreditoren: list[dict] = []
+        # TODO Replace verträge by dict[list[dict]], where the first key is the Kreditor ID.
         verträge: list[dict] = []
 
         # 1. Iterate over all sheets, convert and gather data.
