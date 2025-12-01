@@ -168,7 +168,7 @@ class XLSXHandler:
         # print(f"Searching for {name} in row: {hrow}")
         # print(f"B{hrow}:{get_column_letter(ws.max_column)}{hrow}")
         for cell in row[0]:
-            print(cell.value)
+            # print(cell.value)
             if name == cell.value:
                 return get_column_letter(cell.column)
         raise ValueError(f"Name '{name}' not found in sheet '{sheetname}'.")
@@ -257,9 +257,9 @@ class XLSXHandler:
                 else:
                     raise castError
             if isinstance(value, str):
-                if value.lower() in {"nein", "falsch", "no", "false"}:
+                if value.lower() in {"nein", "falsch", "no", "false", "false()", "=false()"}:
                     return False
-                if value.lower() in {"ja", "wahr", "yes", "true"}:
+                if value.lower() in {"ja", "wahr", "yes", "true", "true()", "=true()"}:
                     return True
                 else:
                     raise castError

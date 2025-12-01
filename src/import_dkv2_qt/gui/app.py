@@ -125,7 +125,7 @@ class Main(QWidget):
             "Speicherort für die XLSX-Vorlagedatei",
             "Excel-Dateien (*.xlsx)",
             save=True)
-        print(target)
+        # print(target)
         if not target:
             return
         shutil.copy2(xlsx_template, target)

@@ -20,12 +20,12 @@
 """Actually importing data into DKV2."""
 
 import shutil
+from datetime import date
 from pathlib import Path
 
-from sqlalchemy import create_engine, MetaData, Table, select, insert
+from sqlalchemy import create_engine, select
 from sqlalchemy.ext.automap import automap_base
-
-from sqlalchemy.orm import Session, registry
+from sqlalchemy.orm import Session
 
 from .utils import xlsx
 
@@ -136,19 +136,34 @@ class SqlMapper:
         kreditor = self.Kreditor(**data_copy)
         result.append(kreditor)
         for contract in contracts:
+            # Vertrag
             contract = contract.copy()
             if not contract.pop("KreditorId") == kred_id:
                 raise ValueError(f"Wrong KreditorId found: {contract!s}")
             importjahr = contract.pop("Importjahr")
             saldo = contract.pop("Saldo")
             vertrag = self.Vertrag(**contract)
-            # from IPython import embed
-            # embed()
             vertrag.kreditoren = kreditor
-            # vertrag.KreditorId = kreditor
+            if vertrag.thesaurierend:
+                vertrag.thesaurierend = 0
+            else:
+                vertrag.thesaurierend = 1
             result.append(vertrag)
-            # # TODO Buchungen
-            # from IPython import embed
-            # embed()
 
+            # Buchung(en)
+            # depends on "thesaurierend"
+            buchungsdatum = date(importjahr, 12, 31)
+            einzahlung = self.Buchung(vertraege=vertrag,
+                                      Datum=buchungsdatum,
+                                      BuchungsArt=1,  # magic number, see documentation
+                                      Betrag=vertrag.Betrag,
+                                      )
+            result.append(einzahlung)
+            if saldo != vertrag.Betrag:
+                zins_akkumulation = self.Buchung(vertraege=vertrag,
+                                                 Datum=buchungsdatum,
+                                                 BuchungsArt=8,  # magic number, see documentation
+                                                 Betrag=saldo-vertrag.Betrag,
+                                                 )
+                result.append(zins_akkumulation)
         return result
