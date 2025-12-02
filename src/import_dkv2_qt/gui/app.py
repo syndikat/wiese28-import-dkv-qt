@@ -28,7 +28,9 @@ from pathlib import Path
 from PyQt6.QtWidgets import (
     QApplication,
     QFileDialog,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -134,7 +136,7 @@ class Main(QWidget):
     def import_xlsx(self):
         """Open XLSX file, convert to structured data, open DKV2 Sqlite file, insert data there."""
 
-        filename_xlsx = choose_file("XLSX-Datei mit den DK-Daten", "Excel-Dateien (*.xlsx)")
+        filename_xlsx = choose_file("XLSX-Datei mit den DK-Daten", "Excel-Datei (*.xlsx)")
         if not filename_xlsx:
             return
 
@@ -148,6 +150,70 @@ class Main(QWidget):
             return
 
         import_to_dkv2(filename_xlsx, dkv2_orig, dkv2_new)
+
+
+class _FileChooser(QWidget):
+    def __init__(self):
+        """Choose: XLSX input, DKV2 original and DKV2 target file.
+        """
+        super().__init__()
+        self.setWindowTitle("XLSX-Import nach DKV2")
+        files = [
+            {"label": "XLSX-Datei mit den DK-Daten",
+             "type": "Excel-Datei (*.xlsx)"},
+            {"label": "DKV2 Datei, in die importiert werden soll",
+             "type": "DKV2-Datei (*.dkdb)"},
+            {"label": "Neuer Name für die DKV2 Datei",
+             "type": "DKV2-Datei (*.dkdb)"},
+        ]
+        # three line‑edits + browse buttons
+        self.edits = []
+        for file_meta in files:
+            label = QLabel(file_meta["label"])
+            edit = QLineEdit()
+            # edit.setPlaceholderText("")
+            edit.textChanged.connect(self._check_ready)
+            btn = QPushButton("Auswählen")
+            btn.setFixedWidth(30)
+            btn.clicked.connect(lambda _, e=edit: self._browse(e))
+            row = QHBoxLayout()
+            row.addWidget(label)
+            row.addWidget(edit)
+            row.addWidget(btn)
+            self.edits.append(edit)
+            self.layout().addLayout(row) if self.layout() else None
+
+        # OK button (disabled until all three edits are non‑empty)
+        self.ok_btn = QPushButton("OK")
+        self.ok_btn.setEnabled(False)
+        self.ok_btn.clicked.connect(self._accept)
+
+        # overall layout
+        vbox = QVBoxLayout(self)
+        for i in range(3):
+            h = QHBoxLayout()
+            h.addWidget(self.edits[i])
+            browse = QPushButton("…")
+            browse.setFixedWidth(30)
+            browse.clicked.connect(lambda _, e=self.edits[i]: self._browse(e))
+            h.addWidget(browse)
+            vbox.addLayout(h)
+        vbox.addWidget(self.ok_btn, alignment=Qt.AlignmentFlag.AlignRight)
+
+    def _browse(self, edit: QLineEdit):
+        file, _ = QFileDialog.getOpenFileName(self, "Select file")
+        if file:
+            edit.setText(file)
+
+    def _check_ready(self):
+        # enable OK only when every line‑edit contains a path that exists
+        all_ok = all(Path(e.text()).exists() for e in self.edits)
+        self.ok_btn.setEnabled(all_ok)
+
+    def _accept(self):
+        files = [e.text() for e in self.edits]
+        print("Selected:", files)          # replace with your logic
+        self.close()
 
 
 def main(args: list = sys.argv) -> int:
