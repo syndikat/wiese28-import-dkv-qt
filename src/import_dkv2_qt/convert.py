@@ -34,21 +34,28 @@ _VERSIONS_OK = {  # Should work for these versions.
 }
 
 
-def import_to_dkv2(xlsx_filename: Path, dkv2_orig: Path, dkv2_new: Path):
+def import_to_dkv2(xlsx_filename: Path | str, dkv2_orig: Path | str, dkv2_new: Path | str):
     """Import the ``data`` into the DKV 2 database in ``filename_dkv2``.
 
     Parameters
     ----------
 
-    xlsx_filename: Path
+    xlsx_filename: Path | str
       Filename of the XLSX file with the data.  Will be parsed by ``xlsx.read()``.
 
-    dkv2_orig: Path
+    dkv2_orig: Path | str
       Filename of the original DKV2 Sqlite file.  Will not be changed.
 
-    dkv2_new: Path
+    dkv2_new: Path | str
       Filename of the new Sqlite file, in which DKV2's data shall b4b stored.
     """
+
+    if isinstance(xlsx_filename, str):
+        xlsx_filename = Path(xlsx_filename)
+    if isinstance(dkv2_orig, str):
+        dkv2_orig = Path(dkv2_orig)
+    if isinstance(dkv2_new, str):
+        dkv2_new = Path(dkv2_new)
 
     data = xlsx.read(xlsx_filename)
 

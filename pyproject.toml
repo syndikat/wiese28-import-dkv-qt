@@ -9,7 +9,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "import_dkv2_qt"
 version = "0.1.0"
-description = "Direktkredit-Daten nach DKV2 importieren aus XLSX- oder ODS-Dateien."
+description = "Direktkredit-Daten nach DKV2 importieren aus XLSX-Dateien."
 readme = "README.md"
 requires-python = ">=3.10"
 license = {file = "LICENSE.md"}
@@ -30,7 +30,7 @@ classifiers = [
 # Runtime dependencies
 # ----------------------------------------------------------------------
 dependencies = [
-    "PyQt6>=6.10.0",
+    "PyQt6>=6.10.0,<6.11",
     "openpyxl>=3.1.2,!=3.1.3",
     "sqlalchemy>=2.0.44"
 ]
@@ -56,12 +56,10 @@ dkv2-import = "import_dkv2_qt.import_dkv2_qt:main"
 # ----------------------------------------------------------------------
 [tool.setuptools.packages.find]
 where = ["src"]
-exclude = ["tests*"]
-
+# exclude = ["tests*"]
 
 [tool.setuptools.package-data]
 import_dkv2_qt = ["resources/*"]
-
 
 # ----------------------------------------------------------------------
 # Linting and style checking

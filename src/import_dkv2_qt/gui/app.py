@@ -21,14 +21,21 @@
 
 import importlib.resources as pkg_res
 import os
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
+    QGridLayout,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -57,8 +64,8 @@ def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
         fun = QFileDialog.getSaveFileName
     else:
         fun = QFileDialog.getOpenFileName
-    f, _ = fun(None, caption, "", filt)
-    return Path(f) if f else None
+    filename, _ = fun(None, caption, "", filt)
+    return Path(filename) if filename else None
 
 
 def open_like_doubleclick(file_path: Path) -> None:
@@ -91,6 +98,7 @@ def open_like_doubleclick(file_path: Path) -> None:
 
 
 class Main(QWidget):
+    "The main window."
     def __init__(self):
         super().__init__()
         self.setWindowTitle("XLSX → DKV2")
@@ -125,7 +133,6 @@ class Main(QWidget):
             "Speicherort für die XLSX-Vorlagedatei",
             "Excel-Dateien (*.xlsx)",
             save=True)
-        # print(target)
         if not target:
             return
         shutil.copy2(xlsx_template, target)
@@ -134,23 +141,147 @@ class Main(QWidget):
     def import_xlsx(self):
         """Open XLSX file, convert to structured data, open DKV2 Sqlite file, insert data there."""
 
-        filename_xlsx = choose_file("XLSX-Datei mit den DK-Daten", "Excel-Dateien (*.xlsx)")
-        if not filename_xlsx:
+        file_chooser = _FilesChooser(self)
+        result = file_chooser.exec()
+        if not result:
             return
+        files = [editline.text() for editline in file_chooser.chosen]
 
-        dkv2_orig = choose_file(
-            "DKV2 Datei, in die importiert werden soll", "DKV2 Dateien (*.dkdb)")
-        if not dkv2_orig:
-            return
-
-        dkv2_new = choose_file("Neuer Name für die DKV2 Datei", "DKV2 Dateien (*.dkdb)", save=True)
-        if not dkv2_new:
-            return
-
-        import_to_dkv2(filename_xlsx, dkv2_orig, dkv2_new)
+        import_to_dkv2(xlsx_filename=files[0],
+                       dkv2_orig=files[1],
+                       dkv2_new=files[2])
 
 
-def main(args: list = sys.argv) -> int:
+class _FilesChooser(QDialog):
+    def __init__(self, parent):
+        """Choose: XLSX input, DKV2 original and DKV2 target file.
+        """
+        super().__init__(parent)
+        self.setWindowTitle("XLSX-Import nach DKV2")
+        files = [
+            {"label": "XLSX-Datei mit den DK-Daten",
+             "type": "Excel-Datei (*.xlsx)",
+             "save": False,
+             },
+            {"label": "DKV2 Datei, in die importiert werden soll",
+             "type": "DKV2-Datei (*.dkdb)",
+             "save": False,
+             },
+            {"label": "Name für die neue DKV2 Datei",
+             "type": "DKV2-Datei (*.dkdb)",
+             "save": True,
+             },
+        ]
+
+        # Overall layout: Main part, plus confirmation button below.
+        # three line‑edits + browse buttons
+        vbox = QVBoxLayout(self)
+        intro_label = QLabel("""
+        Import aus XLSX nach DKV2:
+
+        Bitte 3 Dateien auswählen:
+        1. The XLSX-Datei mit den Direktkreditdaten, die nach DKV2 importiert werden sollen.  Als
+        Vorlage sollte die XLSX-Datei verwendet werden, die im vorherigen Fenster mit dem ersten
+        Knopf angelegt werden kann.
+        2. Eine bestehende DKV2-Datei, in die Daten importiert werden sollen. Wenn du noch keine
+        solche Datei hast, einfach einmal DKV2 aufrufen und "Datenbank > Wechseln..." aufrufen.
+        Diese Datei selbst wird nicht verändert.
+        3. Der Dateiname der DKV2-Datei, die geschrieben werden soll. Hier kannst du auch einen
+        beliebigen Dateinamen eingeben. Wenn die Datei noch nicht existiert, wird sie angelegt.
+        """)
+        vbox.addWidget(intro_label)
+        self.chosen = []  # This holds the selected file names.
+        main_layout = QGridLayout()
+        for row, file_meta in enumerate(files):
+            label = QLabel(file_meta["label"])
+            edit = QLineEdit()
+            edit.textChanged.connect(self._check_ready)
+            edit.setMinimumSize(240, 0)
+            edit.setEnabled(False)
+            file_btn = self.FileChooseButton(file_meta, edit)
+            main_layout.addWidget(label, row, 0)
+            main_layout.addWidget(edit, row, 1)
+            main_layout.addWidget(file_btn, row, 2)
+            self.chosen.append(edit)
+        vbox.addLayout(main_layout)
+
+        # Bottom: Cancel and OK buttons
+        hbox = QHBoxLayout()
+        self._cancel_btn = QPushButton("Abbrechen")
+        self._cancel_btn.clicked.connect(self.reject)
+        # OK button (disabled until all three edits are non‑empty)
+        self._ok_btn = QPushButton("Datenimport mit diesen Dateien durchführen", self)
+        self._ok_btn.setEnabled(False)
+        self._ok_btn.clicked.connect(self.accept)
+        hbox.addStretch()
+        hbox.addWidget(self._cancel_btn)
+        hbox.addStretch()
+        hbox.addWidget(self._ok_btn, alignment=Qt.AlignmentFlag.AlignRight)
+        vbox.addLayout(hbox)
+
+    class FileChooseButton(QPushButton):
+        "Customized PushButton"
+        def __init__(self, file_meta: dict, line_edit: QLineEdit):
+            """A PushButton which opens a matching file dialog.
+
+Parameters
+----------
+file_meta : dict
+  Data about the file to be opened.
+
+line_edit : QLineEdit
+  The text of this widget is set when a file is chosen.
+            """
+            super().__init__("Auswählen")
+            self._file_meta = file_meta
+            self._line_edit = line_edit
+            self.clicked.connect(self.browse)
+
+            self._file_ending = None
+            match = re.search(r'\(\*\.(?P<ending>\w+)\)$', self._file_meta["type"])
+            if match:
+                self._file_ending = match["ending"]
+
+        def browse(self, _):
+            "Do the actual file browsing."
+
+            if self._file_meta["save"]:
+                fun = QFileDialog.getSaveFileName
+            else:
+                fun = QFileDialog.getOpenFileName
+            chosen, _ = fun(self, "Datei auswählen", "", self._file_meta["type"])
+            if chosen:
+                if "." not in chosen:
+                    with_ending = f"{chosen}.{self._file_ending}"
+                    if Path(with_ending).exists():
+                        dlg = QMessageBox(self)
+                        dlg.setWindowTitle("Dateikollision")
+                        dlg.setText(f"Diese Datei existiert bereits:\n{with_ending}\n\n"
+                                    "Soll sie überschrieben werden?")
+                        dlg.setStandardButtons(
+                            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel
+                        )
+                        dlg.setIcon(QMessageBox.Icon.Warning)
+                        button = dlg.exec()
+                        if button == QMessageBox.StandardButton.Cancel:
+                            chosen = None
+                            return
+                    chosen = with_ending
+                self._line_edit.setText(chosen)
+
+    def _check_ready(self):
+        "Ready when first two exist, and last one could be created."
+        new_ok = False
+        new_file = self.chosen[2].text()
+        if new_file and not new_file.endswith(os.pathsep):
+            if Path(new_file).parent.exists():
+                new_ok = True
+        existing_ok = all(e.text() and Path(e.text()).exists() for e in self.chosen[0:2])
+
+        self._ok_btn.setEnabled(new_ok and existing_ok)
+
+
+def main() -> int:
     """Start the QApplication and show the main window, then return an exit code.
 
     Returns
