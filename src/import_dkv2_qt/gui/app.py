@@ -21,13 +21,17 @@
 
 import importlib.resources as pkg_res
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QApplication,
+    QDialog,
     QFileDialog,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -136,6 +140,10 @@ class Main(QWidget):
     def import_xlsx(self):
         """Open XLSX file, convert to structured data, open DKV2 Sqlite file, insert data there."""
 
+        file_chooser = _FilesChooser(self)
+        result = file_chooser.exec()
+        from IPython import embed; embed()
+
         filename_xlsx = choose_file("XLSX-Datei mit den DK-Daten", "Excel-Datei (*.xlsx)")
         if not filename_xlsx:
             return
@@ -152,63 +160,87 @@ class Main(QWidget):
         import_to_dkv2(filename_xlsx, dkv2_orig, dkv2_new)
 
 
-class _FileChooser(QWidget):
-    def __init__(self):
+class _FilesChooser(QDialog):
+    def __init__(self, parent):
         """Choose: XLSX input, DKV2 original and DKV2 target file.
         """
-        super().__init__()
+        super().__init__(parent)
         self.setWindowTitle("XLSX-Import nach DKV2")
         files = [
             {"label": "XLSX-Datei mit den DK-Daten",
-             "type": "Excel-Datei (*.xlsx)"},
+             "type": "Excel-Datei (*.xlsx)",
+             "save": False,
+             },
             {"label": "DKV2 Datei, in die importiert werden soll",
-             "type": "DKV2-Datei (*.dkdb)"},
-            {"label": "Neuer Name für die DKV2 Datei",
-             "type": "DKV2-Datei (*.dkdb)"},
+             "type": "DKV2-Datei (*.dkdb)",
+             "save": False,
+             },
+            {"label": "Name für die neue DKV2 Datei",
+             "type": "DKV2-Datei (*.dkdb)",
+             "save": True,
+             },
         ]
+
+        # Overall layout: Main part, plus confirmation button below.
         # three line‑edits + browse buttons
+        vbox = QVBoxLayout(self)
         self.edits = []
-        for file_meta in files:
+        main_layout = QGridLayout()
+        for row, file_meta in enumerate(files):
             label = QLabel(file_meta["label"])
             edit = QLineEdit()
             # edit.setPlaceholderText("")
             edit.textChanged.connect(self._check_ready)
-            btn = QPushButton("Auswählen")
-            btn.setFixedWidth(30)
-            btn.clicked.connect(lambda _, e=edit: self._browse(e))
-            row = QHBoxLayout()
-            row.addWidget(label)
-            row.addWidget(edit)
-            row.addWidget(btn)
+            edit.setMinimumSize(240, 0)
+            edit.setEnabled(False)
+            file_btn = self.FileChooseButton(file_meta, edit)
+            main_layout.addWidget(label, row, 0)
+            main_layout.addWidget(edit, row, 1)
+            main_layout.addWidget(file_btn, row, 2)
             self.edits.append(edit)
-            self.layout().addLayout(row) if self.layout() else None
+        vbox.addLayout(main_layout)
 
         # OK button (disabled until all three edits are non‑empty)
-        self.ok_btn = QPushButton("OK")
-        self.ok_btn.setEnabled(False)
-        self.ok_btn.clicked.connect(self._accept)
+        self._ok_btn = QPushButton("Datenimport mit diesen Dateien durchführen", self)
+        self._ok_btn.setEnabled(False)
+        self._ok_btn.clicked.connect(self._accept)
+        vbox.addWidget(self._ok_btn, alignment=Qt.AlignmentFlag.AlignRight)
 
-        # overall layout
-        vbox = QVBoxLayout(self)
-        for i in range(3):
-            h = QHBoxLayout()
-            h.addWidget(self.edits[i])
-            browse = QPushButton("…")
-            browse.setFixedWidth(30)
-            browse.clicked.connect(lambda _, e=self.edits[i]: self._browse(e))
-            h.addWidget(browse)
-            vbox.addLayout(h)
-        vbox.addWidget(self.ok_btn, alignment=Qt.AlignmentFlag.AlignRight)
+    class FileChooseButton(QPushButton):
+        "Customized PushButton"
+        def __init__(self, file_meta: dict, line_edit: QLineEdit):
+            """A PushButton which opens a matching file dialog.
 
-    def _browse(self, edit: QLineEdit):
-        file, _ = QFileDialog.getOpenFileName(self, "Select file")
-        if file:
-            edit.setText(file)
+Parameters
+----------
+file_meta : dict
+  Data about the file to be opened.
+
+line_edit : QLineEdit
+  The text of this widget is set when a file is chosen.
+            """
+            super().__init__("Auswählen")
+            self._file_meta = file_meta
+            self._line_edit = line_edit
+            self.clicked.connect(self.browse)
+
+        def browse(self, _):
+            "Do the actual file browsing."
+
+            if self._file_meta["save"]:
+                fun = QFileDialog.getSaveFileName
+            else:
+                fun = QFileDialog.getOpenFileName
+            chosen, _ = fun(self, "Datei auswählen", "", self._file_meta["type"])
+            if chosen:
+                self._line_edit.setText(chosen)
 
     def _check_ready(self):
         # enable OK only when every line‑edit contains a path that exists
-        all_ok = all(Path(e.text()).exists() for e in self.edits)
-        self.ok_btn.setEnabled(all_ok)
+        from IPython import embed; embed()
+
+        all_ok = all(Path(e.text()).exists() for e in self.edits[0:2])
+        self._ok_btn.setEnabled(all_ok)
 
     def _accept(self):
         files = [e.text() for e in self.edits]
@@ -216,7 +248,7 @@ class _FileChooser(QWidget):
         self.close()
 
 
-def main(args: list = sys.argv) -> int:
+def main() -> int:
     """Start the QApplication and show the main window, then return an exit code.
 
     Returns
@@ -225,7 +257,11 @@ def main(args: list = sys.argv) -> int:
     exit_code: int
     """
     app = QApplication(sys.argv)
-    window = Main()
-    window.show()
+    # window = Main()
+    # window.show()
+    file_chooser = _FilesChooser(None)
+    result = file_chooser.exec()
+    print(result)
+    # from IPython import embed; embed()
 
-    return app.exec()
+    # return app.exec()
