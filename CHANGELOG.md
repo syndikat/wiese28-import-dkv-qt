@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+## [0.2.0]
+
+### Added
+
+- Completed DKV2 import.
+- More user-friendly GUI.
+
 ## [0.1.0] - 2015-10-06
 
 - Initial release.  Does not work yet.
