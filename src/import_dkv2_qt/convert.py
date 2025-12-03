@@ -78,7 +78,7 @@ class SqlMapper:
         self._engine = create_engine(f"sqlite:///{filename.absolute()}", echo=False)
 
         Base = automap_base()
-        Base.prepare(autoload_with=self._engine, reflect=True)
+        Base.prepare(autoload_with=self._engine)
         self.Kreditor = Base.classes.Kreditoren
         self.Vertrag = Base.classes.Vertraege
         self.Buchung = Base.classes.Buchungen
@@ -116,7 +116,7 @@ class SqlMapper:
         """
 
         Base = automap_base()
-        Base.prepare(self._engine, reflect=True)
+        Base.prepare(self._engine)
         Meta = Base.classes.Meta
 
         with Session(self._engine) as sess:

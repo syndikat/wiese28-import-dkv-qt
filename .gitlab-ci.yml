@@ -1,0 +1,31 @@
+image: python:3.14-slim
+
+stages:
+  - build
+  - test
+  # - deploy
+
+variables:
+  PYQT_VERSION: 6
+  PYQT_BUILD_TYPE: Release
+
+build:
+  stage: build
+  script:
+    - pip install --upgrade pip
+    - pip install pyqt${PYQT_VERSION}
+
+test:
+  stage: test
+  script:
+    - pip install .[dev]
+    - pytest -v test
+  # artifacts:
+  #   paths:
+  #     - tests/
+
+# deploy:
+#   stage: deploy
+#   script:
+#     - echo "Deploying to production..."
+#     - # Add your deployment script here
