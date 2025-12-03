@@ -38,12 +38,12 @@ dependencies = [
 # ----------------------------------------------------------------------
 # Optional (extra) dependencies
 # ----------------------------------------------------------------------
-# [project.optional-dependencies]
-# dev = [
-#     "pytest>=7.0",
-#     "black>=23.0",
-#     "mypy>=1.0"
-# ]
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "black>=23.0",
+    "mypy>=1.0"
+]
 
 # ----------------------------------------------------------------------
 # Entry points (console scripts, GUI scripts, etc.)
