@@ -3,7 +3,7 @@ image: python:3.14-slim
 stages:
   - build
   - test
-  - deploy
+  # - deploy
 
 variables:
   PYQT_VERSION: 6
@@ -27,8 +27,8 @@ test:
     paths:
       - tests/
 
-deploy:
-  stage: deploy
-  script:
-    - echo "Deploying to production..."
-    - # Add your deployment script here
+# deploy:
+#   stage: deploy
+#   script:
+#     - echo "Deploying to production..."
+#     - # Add your deployment script here
