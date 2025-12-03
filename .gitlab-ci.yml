@@ -18,11 +18,11 @@ build:
 test:
   stage: test
   script:
-    - pip install pytest
-    - pytest -v tests/
-  artifacts:
-    paths:
-      - tests/
+    - pip install .[dev]
+    - pytest -v test
+  # artifacts:
+  #   paths:
+  #     - tests/
 
 # deploy:
 #   stage: deploy
