@@ -151,26 +151,28 @@ class SqlMapper:
             saldo = contract.pop("Saldo")
             vertrag = self.Vertrag(**contract)
             vertrag.kreditoren = kreditor
-            if vertrag.thesaurierend:
-                vertrag.thesaurierend = 0
+            if vertrag.ZSatz == 0:
+                vertrag.thesaurierend = 3
             else:
-                vertrag.thesaurierend = 1
+                if vertrag.thesaurierend:
+                    vertrag.thesaurierend = 1
+                else:
+                    vertrag.thesaurierend = 0
             result.append(vertrag)
 
-            # Buchung(en)
-            # depends on "thesaurierend"
-            buchungsdatum = date(importjahr, 12, 31)
+            # Buchungen: Einzahlung + Zinsbuchung
+            buchungsdatum = date(importjahr-1, 12, 30)
             einzahlung = self.Buchung(vertraege=vertrag,
                                       Datum=buchungsdatum,
                                       BuchungsArt=1,  # magic number, see documentation
                                       Betrag=vertrag.Betrag,
                                       )
             result.append(einzahlung)
-            if saldo != vertrag.Betrag:
-                zins_akkumulation = self.Buchung(vertraege=vertrag,
-                                                 Datum=buchungsdatum,
-                                                 BuchungsArt=8,  # magic number, see documentation
-                                                 Betrag=saldo-vertrag.Betrag,
-                                                 )
-                result.append(zins_akkumulation)
+            buchungsdatum = date(importjahr-1, 12, 31)
+            zins_akkumulation = self.Buchung(vertraege=vertrag,
+                                             Datum=buchungsdatum,
+                                             BuchungsArt=8,  # magic number, see documentation
+                                             Betrag=saldo-vertrag.Betrag,
+                                             )
+            result.append(zins_akkumulation)
         return result

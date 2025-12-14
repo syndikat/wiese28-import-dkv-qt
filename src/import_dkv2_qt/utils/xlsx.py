@@ -120,6 +120,8 @@ class XLSXHandler:
                     col = self._get_column(sheetname=sheet_name, name=name)
                     pos = f"{col}{idx}"
                     row_data[name] = self.cast(sheet[pos], content["type"])
+                    if name == "ZSatz":
+                        row_data[name] = int(round(row_data[name] * 10000))
                 if sheet_name == "DK-Gebende" and row_data["id_kreditor"] is None:
                     # Skip lines without ID
                     continue
