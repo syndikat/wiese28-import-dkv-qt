@@ -30,6 +30,7 @@ contracts.
 
 """
 
+import json
 from openpyxl.utils import get_column_letter
 from datetime import date, datetime
 from functools import lru_cache
@@ -120,14 +121,15 @@ class XLSXHandler:
                     col = self._get_column(sheetname=sheet_name, name=name)
                     pos = f"{col}{idx}"
                     row_data[name] = self.cast(sheet[pos], content["type"])
-                    if name == "ZSatz":
+                    if name == "ZSatz" and row_data[name] is not None:
                         row_data[name] = int(round(row_data[name] * 10000))
-                if sheet_name == "DK-Gebende" and row_data["id_kreditor"] is None:
-                    # Skip lines without ID
-                    continue
+                # Skip lines without ID.
+                if row_data.get("id_kreditor") is None and row_data.get("KreditorId") is None:
+                    # But only if everything is None.
+                    if all([x is None for x in row_data.values()]):
+                        continue
+                    raise ValueError("Row has no Kreditor ID:\n" + json.dumps(row_data, indent=2))
                 target.append(row_data)
-        # print(str(kreditoren))
-        # print(str(verträge))
 
         # 2. Attach Verträge to Kreditoren.
         to_delete = []
@@ -145,7 +147,10 @@ class XLSXHandler:
         for item in to_delete:
             verträge.remove(item)
         if len(verträge):
-            raise ValueError("Found contracts which could be assigned to creditors.")
+            raise ValueError(
+                "Found contracts which could not be assigned to creditors: \n" +
+                "\n".join([f"KreditorId: {vertrag['KreditorId']}\tKennung: {vertrag['Kennung']}"
+                           for vertrag in verträge]))
 
         # Return enriched Kreditoren.
         return kreditoren
