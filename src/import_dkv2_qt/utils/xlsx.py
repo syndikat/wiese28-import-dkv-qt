@@ -128,7 +128,7 @@ class XLSXHandler:
                 # Skip lines without ID.
                 if row_data.get("id_kreditor") is None and row_data.get("KreditorId") is None:
                     # But only if everything is None.
-                    if all([x is None for x in row_data.values()]):
+                    if all(x is None for x in row_data.values()):
                         continue
                     raise DKVBaseError(
                         title="Fehlende Kreditor:innen-ID",
@@ -154,7 +154,7 @@ class XLSXHandler:
                     kred["contracts"].append(vertrag)
         for item in to_delete:
             verträge.remove(item)
-        if len(verträge):
+        if verträge:
             raise DKVBaseError(
                 title="Nicht zuordenbare Verträge",
                 main_text=("Diese Verträge konnten keinen Kreditor:innen zugeordnet werden:\n\n"
