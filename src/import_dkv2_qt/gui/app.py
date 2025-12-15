@@ -43,8 +43,8 @@ from PyQt6.QtWidgets import (
 )
 
 from ..convert import import_to_dkv2
-from ..utils.error import FileNotFound
-from .notice import handle_unknown_error
+from ..utils.error import DKVBaseError, FileNotFound
+from .notice import handle_unknown_error, ErrorDialog
 
 
 def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
@@ -149,9 +149,12 @@ class Main(QWidget):
             return
         files = [editline.text() for editline in file_chooser.chosen]
 
-        import_to_dkv2(xlsx_filename=files[0],
-                       dkv2_orig=files[1],
-                       dkv2_new=files[2])
+        try:
+            import_to_dkv2(xlsx_filename=files[0],
+                           dkv2_orig=files[1],
+                           dkv2_new=files[2])
+        except DKVBaseError as exc:
+            ErrorDialog(exc).exec()
 
 
 class _FilesChooser(QDialog):

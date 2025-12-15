@@ -23,7 +23,13 @@ import sys
 import traceback
 
 from PyQt6.QtCore import QObject, QTimer, Qt
-from PyQt6.QtGui import QGuiApplication, QFont, QPalette, QColor
+from PyQt6.QtGui import (
+    QGuiApplication,
+    QFont,
+    QIcon,
+    QPalette,
+    QColor,
+)
 from PyQt6.QtWidgets import (
     QApplication,
     QDialog,
@@ -31,6 +37,7 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QStyle,
     QTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -45,7 +52,8 @@ def handle_unknown_error(exc_type, exc_value, exc_tb):
 
     # Schedule dialog safely on Qt thread
     def show_dialog():
-        ErrorDialog(exc_value, show_trace=True, traceback_text=tb_text).exec()
+        ErrorDialog(exc_value, show_trace=not isinstance(exc_value, DKVBaseError),
+                    traceback_text=tb_text).exec()
         QApplication.quit()
     QTimer.singleShot(0, show_dialog)
 
@@ -113,11 +121,19 @@ oder schreibe eine Email mit dem folgenden Fehlertext an:
 
         # Main UI
         main_layout = QVBoxLayout(self)
+        icon_label_layout = QHBoxLayout()
+        icon = QIcon.fromTheme("dialog-error")
+        pix = icon.pixmap(64, 64)
+        icon_label = QLabel()
+        icon_label.setPixmap(pix)
+        icon_label_layout.addWidget(icon_label)
+
         info_label = QLabel(main_text)
         info_label.setTextFormat(Qt.TextFormat.MarkdownText)
         info_label.setOpenExternalLinks(True)
         info_label.setWordWrap(True)
-        main_layout.addWidget(info_label)
+        icon_label_layout.addWidget(info_label)
+        main_layout.addLayout(icon_label_layout)
 
         # Buttons: Copy + Close
         button_layout = QHBoxLayout()
