@@ -83,13 +83,13 @@ title : str, optional
   Title of the dialog.
 
 main_text : str, optional
-  Title of the dialog.
+  Main text of the dialog.  If ``None``, implies ``show_trace``.
 
-title : str, optional
-  Title of the dialog.
+show_trace : bool, default=False
+  If True, show the stack trace as well.
 
 traceback_text : str, optional
-  A reay-made traceback string to show.
+  A reay-made traceback string to show (if ``show_trace`` is True).
         """
         super().__init__(parent)
         # Special handling for foreseen exceptions.
@@ -126,6 +126,7 @@ oder schreibe eine Email mit dem folgenden Fehlertext an:
         pix = icon.pixmap(64, 64)
         icon_label = QLabel()
         icon_label.setPixmap(pix)
+        icon_label.setAlignment(Qt.AlignmentFlag.Align)
         icon_label_layout.addWidget(icon_label)
 
         info_label = QLabel(main_text)
