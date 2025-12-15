@@ -28,6 +28,7 @@ from sqlalchemy.ext.automap import automap_base
 from sqlalchemy.orm import Session
 
 from .utils import xlsx
+from .utils.error import DKVBaseError, NoVersion, WrongVersion
 
 _VERSIONS_OK = {  # Should work for these versions.
     "16",
@@ -123,10 +124,10 @@ class SqlMapper:
             stmt = select(Meta).where(Meta.Name == "Version")
             version_row = sess.scalar(stmt)
             if version_row is None:
-                raise ValueError("Could not find version of database.")
+                raise NoVersion()
             # version_row is an instance of Meta; access column as attribute
             if version_row.Wert not in _VERSIONS_OK:
-                raise ValueError("Database does not have one of the expected versions.")
+                raise WrongVersion(version_row.Wert, _VERSIONS_OK)
 
     def _build_objects(self, data: dict) -> list:
         """Build all ORM objects from the data.
@@ -145,8 +146,10 @@ class SqlMapper:
         for contract in contracts:
             # Vertrag
             contract = contract.copy()
-            if not contract.pop("KreditorId") == kred_id:
-                raise ValueError(f"Wrong KreditorId found: {contract!s}")
+            if not (cred_id := contract.pop("KreditorId")) == kred_id:
+                raise DKVBaseError(main_text=(f"Falsche Kreditor:innen-ID: {cred_id}.\n\n"
+                                              "Vertragsdaten:\n`{contract!s}`"),
+                                   title="Kreditor:innen-ID")
             importjahr = contract.pop("Importjahr")
             saldo = contract.pop("Saldo")
             vertrag = self.Vertrag(**contract)

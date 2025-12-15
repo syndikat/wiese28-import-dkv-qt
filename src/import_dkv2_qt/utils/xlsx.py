@@ -40,6 +40,8 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import Cell
 
+from .error import DKVBaseError
+
 
 # The data model as nested dicts.  sheetname > columnname > type information
 _DATA_MODEL = {
@@ -128,7 +130,11 @@ class XLSXHandler:
                     # But only if everything is None.
                     if all([x is None for x in row_data.values()]):
                         continue
-                    raise ValueError("Row has no Kreditor ID:\n" + json.dumps(row_data, indent=2))
+                    raise DKVBaseError(
+                        title="Fehlende Kreditor:innen-ID",
+                        main_text=("Fehlende Kreditor:innen-ID in dieser Zeile:\n\n```"
+                                   + json.dumps(row_data, indent=2) + "\n```")
+                    )
                 target.append(row_data)
 
         # 2. Attach Verträge to Kreditoren.
@@ -137,7 +143,9 @@ class XLSXHandler:
         for kred in kreditoren:
             k_id = kred["id_kreditor"]
             if k_id in ids_seen:
-                raise ValueError(f"Kreditor ID is not unique: {k_id}")
+                raise DKVBaseError(
+                    title="Kreditor:innen-ID nicht eindeutig",
+                    main_text=f"Diese Kreditor:innen-ID ist nicht eindeutig: `{k_id}`")
             ids_seen.add(k_id)
             kred["contracts"] = []
             for vertrag in verträge:
@@ -147,10 +155,13 @@ class XLSXHandler:
         for item in to_delete:
             verträge.remove(item)
         if len(verträge):
-            raise ValueError(
-                "Found contracts which could not be assigned to creditors: \n" +
-                "\n".join([f"KreditorId: {vertrag['KreditorId']}\tKennung: {vertrag['Kennung']}"
-                           for vertrag in verträge]))
+            raise DKVBaseError(
+                title="Nicht zuordenbare Verträge",
+                main_text=("Diese Verträge konnten keinen Kreditor:innen zugeordnet werden:\n\n"
+                           + "\n".join(f"KreditorId: `{vertrag['KreditorId']}`"
+                                       + f"\tKennung: `{vertrag['Kennung']}`"
+                                       for vertrag in verträge))
+            )
 
         # Return enriched Kreditoren.
         return kreditoren
@@ -168,7 +179,9 @@ class XLSXHandler:
             if cell[0].value == "HEADER":
                 hrow = cell[0].row
         if hrow is None:
-            raise ValueError("Could not find row with 'HEADER' in first cell.")
+            raise DKVBaseError(
+                title="Formatfehler",
+                main_text="Konnte Titelzeile mit `HEADER` in der ersten Zelle nicht finden.")
 
         # Find matching column
         row = ws[f"B{hrow}:{get_column_letter(ws.max_column)}{hrow}"]
@@ -178,7 +191,10 @@ class XLSXHandler:
             # print(cell.value)
             if name == cell.value:
                 return get_column_letter(cell.column)
-        raise ValueError(f"Name '{name}' not found in sheet '{sheetname}'.")
+        raise DKVBaseError(
+            title="XLSS-Fehler",
+            main_text=f"Konnte Spalte `{name}` nicht finden im Arbeitsblatt `{sheetname}`."
+        )
 
     @staticmethod
     def cast(cell: Cell, typ: object) -> Any:
@@ -209,14 +225,18 @@ class XLSXHandler:
           The value, cast into the matching type.
         """
         value = cell.value
-        castError = ValueError(
-            f"Could not convert to {typ!s} the value of cell {cell.coordinate!s}: {value!s}")
+        cast_error = DKVBaseError(
+            title="Konvertierung fehlgeschlagen",
+            main_text=(
+                f"Konvertierung nach `{typ!s}` fehlgeschlagen für Zelle `{cell.coordinate!s}`:\n"
+                f"Wert ist: `{value!s}`")
+        )
 
         # Simple cases.
         if value is None:
             return value
         if isinstance(typ, type) and isinstance(value, typ):
-            if not typ is date:
+            if typ is not date:
                 return value
 
         # "Normal" casting.
@@ -230,13 +250,13 @@ class XLSXHandler:
             cast_float = float(value)
             rounded = round(cast_float)
             if rounded != cast_float:
-                raise castError
+                raise cast_error
             return rounded
 
         # Special cases.
         if typ is date:
             if type(value) is date:
-                return date
+                return value
             if isinstance(value, datetime):
                 return date(value.year, value.month, value.day)
             if isinstance(value, str):
@@ -246,12 +266,12 @@ class XLSXHandler:
                 except ValueError:
                     pass
                 try:
-                    value = datetime.strptime(value, "%d.%m.%Y")
+                    value = datetime.strptime(value, "%d.%m.%Y")  # German
                     return date(value.year, value.month, value.day)
                 except ValueError:
                     pass
-            raise castError
-        elif typ is bool:
+            raise cast_error
+        if typ is bool:
             if isinstance(value, bool):
                 return value
             if value is None:
@@ -261,22 +281,20 @@ class XLSXHandler:
                     return False
                 if value == 1:
                     return True
-                else:
-                    raise castError
+                raise cast_error
             if isinstance(value, str):
                 if value.lower() in {"nein", "falsch", "no", "false", "false()", "=false()"}:
                     return False
                 if value.lower() in {"ja", "wahr", "yes", "true", "true()", "=true()"}:
                     return True
-                else:
-                    raise castError
-            raise castError
-        elif typ == "currency":
+                raise cast_error
+            raise cast_error
+        if typ == "currency":
             # Decimal representation should have only about 2 digits after the dot.
             value = float(value) * 100
             difference = value - round(value)
             if abs(difference) > 0.1:
-                raise castError
+                raise cast_error
             return round(value)
 
-        raise castError
+        raise cast_error

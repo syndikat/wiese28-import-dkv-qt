@@ -43,6 +43,8 @@ from PyQt6.QtWidgets import (
 )
 
 from ..convert import import_to_dkv2
+from ..utils.error import FileNotFound
+from .notice import handle_unknown_error
 
 
 def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
@@ -82,7 +84,7 @@ def open_like_doubleclick(file_path: Path) -> None:
     """
 
     if not file_path.exists():
-        raise FileNotFoundError(file_path)
+        raise FileNotFound(file_path)
 
     if sys.platform.startswith("win"):  # TODO: Untested
         # Windows
@@ -289,8 +291,9 @@ def main() -> int:
 
     exit_code: int
     """
+    sys.excepthook = handle_unknown_error
     app = QApplication(sys.argv)
     window = Main()
     window.show()
-
-    return app.exec()
+    return_code = app.exec()
+    return return_code
