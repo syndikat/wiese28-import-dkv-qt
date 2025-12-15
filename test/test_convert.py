@@ -26,6 +26,7 @@ import pytest
 from sqlalchemy import MetaData, Table, Column, String, create_engine, select, update
 
 from import_dkv2_qt.convert import SqlMapper
+from import_dkv2_qt.utils.error import WrongVersion
 
 
 @pytest.fixture
@@ -38,6 +39,7 @@ def plain_dkv2(tmp_path):
 
     # Return the path to the temporary data file
     return target_file
+
 
 def _set_version(filename, version: str):
     """Set a different version in this file.
@@ -59,6 +61,7 @@ def _set_version(filename, version: str):
     with engine.begin() as conn:
         conn.execute(stmt)
 
+
 def test_version_check(plain_dkv2):
     """Test if the version is checked correctly.
     """
@@ -67,16 +70,19 @@ def test_version_check(plain_dkv2):
 
     # Change to unsupported versions.
     _set_version(plain_dkv2, "15")
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(WrongVersion) as err:
         SqlMapper(plain_dkv2).check_db()
-    assert err.value.args[0] == 'Database does not have one of the expected versions.'
+    assert err.value.main_text.startswith(
+        "Die DKV2-Datenbank scheint keine der erwarteten Versionen zu haben: 15\n")
 
     _set_version(plain_dkv2, "17")
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(WrongVersion) as err:
         SqlMapper(plain_dkv2).check_db()
-    assert err.value.args[0] == 'Database does not have one of the expected versions.'
+    assert err.value.main_text.startswith(
+        "Die DKV2-Datenbank scheint keine der erwarteten Versionen zu haben: 17\n")
 
     _set_version(plain_dkv2, "")
-    with pytest.raises(ValueError) as err:
+    with pytest.raises(WrongVersion) as err:
         SqlMapper(plain_dkv2).check_db()
-    assert err.value.args[0] == 'Database does not have one of the expected versions.'
+    assert err.value.main_text.startswith(
+        "Die DKV2-Datenbank scheint keine der erwarteten Versionen zu haben: \n")
