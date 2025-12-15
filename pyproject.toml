@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 # ----------------------------------------------------------------------
 [project]
 name = "import_dkv2_qt"
-version = "0.3.0"
+version = "0.3.1-dev"
 description = "Direktkredit-Daten nach DKV2 importieren aus XLSX-Dateien."
 readme = "README.md"
 requires-python = ">=3.10"
