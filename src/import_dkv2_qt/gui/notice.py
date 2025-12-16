@@ -20,15 +20,16 @@
 """Notifications."""
 
 import sys
+import tomllib
 import traceback
+from pathlib import Path
+from importlib.metadata import metadata, version
 
-from PyQt6.QtCore import QObject, QTimer, Qt
+from PyQt6.QtCore import QTimer, Qt
 from PyQt6.QtGui import (
     QGuiApplication,
     QFont,
     QIcon,
-    QPalette,
-    QColor,
 )
 from PyQt6.QtWidgets import (
     QApplication,
@@ -37,7 +38,6 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
-    QStyle,
     QTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -46,8 +46,9 @@ from PyQt6.QtWidgets import (
 
 from ..utils.error import DKVBaseError
 
-def handle_unknown_error(exc_type, exc_value, exc_tb):
-    """Handle unknown exceptions."""
+
+def handle_exception(exc_type, exc_value, exc_tb):
+    """Handle exceptions, known and unknown."""
     tb_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
 
     # Schedule dialog safely on Qt thread
@@ -92,12 +93,14 @@ traceback_text : str, optional
   A reay-made traceback string to show (if ``show_trace`` is True).
         """
         super().__init__(parent)
+        self.exc = exc
+        self.traceback_text = traceback_text
         # Special handling for foreseen exceptions.
-        if isinstance(exc, DKVBaseError):
+        if isinstance(self.exc, DKVBaseError):
             if title is None:
-                title = exc.title
+                title = self.exc.title
             if main_text is None:
-                main_text = exc.main_text
+                main_text = self.exc.main_text
         if title is None:
             title = "Unerwarteter Fehler"
         if main_text is None:
@@ -105,14 +108,6 @@ traceback_text : str, optional
 ### Upsie...
 
 Dieser Fehler hätte nicht vorkommen sollen.
-
-Wenn du mithelfen willst, dieses Programm besser zu machen, lege hier einen Bug Report an:
-
-> https://gitlab.com/wiese28/import-dkv-qt
-
-oder schreibe eine Email mit dem folgenden Fehlertext an:
-
-> <quazgar@posteo.de>
 """
             show_trace = True
         self.setWindowTitle(title)
@@ -126,7 +121,7 @@ oder schreibe eine Email mit dem folgenden Fehlertext an:
         pix = icon.pixmap(64, 64)
         icon_label = QLabel()
         icon_label.setPixmap(pix)
-        icon_label.setAlignment(Qt.AlignmentFlag.Align)
+        icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         icon_label_layout.addWidget(icon_label)
 
         info_label = QLabel(main_text)
@@ -141,18 +136,11 @@ oder schreibe eine Email mit dem folgenden Fehlertext an:
 
         # Text area with the traceback (read‑only)
         if show_trace:
-            self._trace_edit = QTextEdit(self)
-            self._trace_edit.setReadOnly(True)
-            self._trace_edit.setFont(QFont("Courier", 9))
-            self._trace_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
-            if traceback_text is None:
-                traceback_text = self._format_exception(exc)
-            self._trace_edit.setPlainText(traceback_text)
-            main_layout.addWidget(self._trace_edit, stretch=1)
-
-            copy_btn = QPushButton("Fehlertext in die Zwischenablage kopieren", self)
-            copy_btn.clicked.connect(self._copy_to_clipboard)
-            button_layout.addWidget(copy_btn)
+            self._add_trace(main_layout, button_layout)
+        else:
+            more_btn = QPushButton("Weitere Informationen", self)
+            more_btn.clicked.connect(lambda: self._add_trace(main_layout, button_layout))
+            button_layout.addWidget(more_btn)
 
         button_layout.addStretch()
         close_btn_box = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -168,13 +156,82 @@ oder schreibe eine Email mit dem folgenden Fehlertext an:
         # All other exception objects.
         return str(exc)
 
+    def _add_trace(self, main_layout, button_layout):
+        """Add trace and copy button.
+
+Parameters
+----------
+main_layout :
+  Add the traceback here.
+
+button_layout :
+  Add the copy button here.
+        """
+        bug_text = """
+Wenn du mithelfen willst, dieses Programm besser zu machen, lege hier einen Bug Report an:
+
+> https://gitlab.com/wiese28/import-dkv-qt
+
+oder schreibe eine Email mit dem folgenden Fehlertext an:
+
+> <quazgar@posteo.de>
+        """
+        bug_label = QLabel(bug_text)
+        bug_label.setTextFormat(Qt.TextFormat.MarkdownText)
+        bug_label.setOpenExternalLinks(True)
+        bug_label.setWordWrap(True)
+        main_layout.addWidget(bug_label)
+
+        self._trace_edit = QTextEdit(self)
+        self._trace_edit.setReadOnly(True)
+        self._trace_edit.setFont(QFont("Courier", 9))
+        self._trace_edit.setLineWrapMode(QTextEdit.LineWrapMode.NoWrap)
+        if not self.traceback_text:
+            self.traceback_text = self._format_exception(self.exc)
+        self._trace_edit.setPlainText(self.traceback_text)
+        main_layout.addWidget(self._trace_edit, stretch=1)
+
+        copy_btn = QPushButton("Fehlertext in die Zwischenablage kopieren", self)
+        copy_btn.clicked.connect(self._copy_to_clipboard)
+        button_layout.addWidget(copy_btn)
+
+        # Clean up button layout, if necessary
+        if button_layout.itemAt(0).widget().text() == "Weitere Informationen":
+            button_layout.removeItem(button_layout.itemAt(0))
+
     def _copy_to_clipboard(self) -> None:
         """Copy the traceback text to the system clipboard."""
-        prefix = """
+        proj_name = metadata(__package__.split('.', maxsplit=1)[0])["Name"]
+
+        # Attempt 1: find pyproject.toml
+        fpath = Path(__file__)
+        _version = None
+        try:
+            for _dir in fpath.parents:
+                f_toml = _dir / "pyproject.toml"
+                if not f_toml.exists():
+                    continue
+                with open(f_toml, mode="rb") as myfile:
+                    toml = tomllib.load(myfile)
+                if not toml["project"]["name"] == proj_name:
+                    continue
+                _version = toml["project"]["version"]
+                break
+            # Else: get from stored project version
+            if not _version:
+                _version = version(proj_name)
+        except BaseException:  # pylint: disable=broad-except
+            _version = "Unknown"
+        prefix = f"""
 Fehler bei der Ausführung vom dkv2-import.
 
-Stacktrace:
------------
+Metadata
+--------
+
+- Version: {_version}
+
+Stacktrace
+----------
 """
         clipboard = QGuiApplication.clipboard()
         clipboard.setText(prefix + self._trace_edit.toPlainText())
