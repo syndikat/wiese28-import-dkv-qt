@@ -44,7 +44,7 @@ from PyQt6.QtWidgets import (
 
 from ..convert import import_to_dkv2
 from ..utils.error import DKVBaseError, FileNotFound
-from .notice import handle_unknown_error, ErrorDialog
+from .notice import handle_exception, ErrorDialog
 
 
 def choose_file(caption: str, filt: str, save: bool = False) -> Path | None:
@@ -294,7 +294,7 @@ def main() -> int:
 
     exit_code: int
     """
-    sys.excepthook = handle_unknown_error
+    sys.excepthook = handle_exception
     app = QApplication(sys.argv)
     window = Main()
     window.show()
