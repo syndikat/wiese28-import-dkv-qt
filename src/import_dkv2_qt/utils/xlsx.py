@@ -40,7 +40,7 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import Cell
 
-from .error import DKVBaseError
+from .error import DKVBaseError, KreditorNotUnique
 
 
 # The data model as nested dicts.  sheetname > columnname > type information
@@ -93,9 +93,9 @@ def read(filename: str | Path) -> list[dict]:
 
 class XLSXHandler:
     def __init__(self, filename: str | Path):
-        self._workbook = load_workbook(filename)
+        self._workbook: Workbook = load_workbook(filename)
 
-    def get_DKV2(self):
+    def get_DKV2(self) -> list[dict]:
         """Extract the data contained in the XLSX file."""
         kreditoren: list[dict] = []
         # TODO Replace verträge by dict[list[dict]], where the first key is the Kreditor ID.
@@ -110,7 +110,7 @@ class XLSXHandler:
         for sheet_meta in sheets:
             sheet_name, target = sheet_meta["sheet_name"], sheet_meta["target"]
 
-            sheet = self._workbook.get_sheet_by_name(sheet_name)
+            sheet = self._workbook[sheet_name]
 
             for idx in range(1, sheet.max_row + 1):
                 # Skip rows with content in first (hidden) column.  Data rows have empty cells in
@@ -163,6 +163,8 @@ class XLSXHandler:
                                        for vertrag in verträge))
             )
 
+        self.sanity_check(kreditoren)
+
         # Return enriched Kreditoren.
         return kreditoren
 
@@ -170,7 +172,7 @@ class XLSXHandler:
     def _get_column(self, sheetname: str, name: str) -> str:
         """Return the correct column letter for this key.
         """
-        ws = self._workbook.get_sheet_by_name(sheetname)
+        ws = self._workbook[sheetname]
 
         # Find header row.
         col1 = ws[f"A1:A{ws.max_row}"]
@@ -298,3 +300,23 @@ class XLSXHandler:
             return round(value)
 
         raise cast_error
+
+    def sanity_check(self, kreditoren: list[dict]):
+        """Check if the content looks plausible.  Raise error if not."""
+
+        # Kreditoren unique?
+        checked: dict[set, int] = {}
+        duplicates = set()
+        for kreditor in kreditoren:
+            uniq_cols = (kreditor["Vorname"],
+                         kreditor["Nachname"],
+                         kreditor["Strasse"],
+                         kreditor["Stadt"],
+                         )
+            if uniq_cols in checked:
+                duplicates.add(kreditor["id_kreditor"])
+                duplicates.add(checked[uniq_cols])
+            else:
+                checked[uniq_cols] = kreditor["id_kreditor"]
+        if duplicates:
+            raise KreditorNotUnique(ids=list(duplicates))

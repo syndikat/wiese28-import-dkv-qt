@@ -40,6 +40,8 @@ dependencies = [
 # ----------------------------------------------------------------------
 [project.optional-dependencies]
 dev = [
+    "pylint",
+    "pylint-pytest",
     "pytest>=7.0",
     "pytest-qt",
     "black>=23.0",
@@ -72,3 +74,7 @@ max_line_length = 120
 # in-place = true
 # recursive = true
 # aggressive = 3
+
+[tool.pylint]
+
+load-plugins = "pylint_pytest"

@@ -59,3 +59,16 @@ class WrongVersion(DKVBaseError):
             f"Die DKV2-Datenbank scheint keine der erwarteten Versionen zu haben: {version}"
         if allowed:
             self.main_text += f"\n\nDiese Versionen sollten funktionieren:\n{', '.join(allowed)}"
+
+class KreditorNotUnique(DKVBaseError):
+    """Kreditors must be unique."""
+    def __init__(self, ids: list):
+        """Constructor."""
+        super().__init__()
+        self.ids = ids
+        ids = [str(x) for x in ids]
+        self.title = "Mehrfache Kreditgeber:innen"
+        self.main_text = (
+            "Kreditgeber:innen dürfen nur einfach vorkommen.  "
+            "Bei den folgenden IDs kommt es allerdings zu Dopplungen:\n\n"
+        ) + ", ".join(ids)

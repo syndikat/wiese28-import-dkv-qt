@@ -23,7 +23,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from sqlalchemy import MetaData, Table, Column, String, create_engine, select, update
+from sqlalchemy import MetaData, Table, Column, String, create_engine, update
 
 from import_dkv2_qt.convert import SqlMapper
 from import_dkv2_qt.utils.error import WrongVersion
@@ -44,7 +44,7 @@ def plain_dkv2(tmp_path):
 def _set_version(filename, version: str):
     """Set a different version in this file.
     """
-    engine = create_engine(f"sqlite:///{filename.absolute()}", echo=True)
+    engine = create_engine(f"sqlite:///{filename.absolute()}", echo=False)
     metadata_obj = MetaData()
     meta = Table(
         "Meta",
@@ -57,12 +57,12 @@ def _set_version(filename, version: str):
         .where(meta.c.Name == "Version")
         .values(Wert=version)
     )
-    print(stmt)
+    # print(stmt)
     with engine.begin() as conn:
         conn.execute(stmt)
 
 
-def test_version_check(plain_dkv2):
+def test_version_check(plain_dkv2):  # pylint: disable=redefined-outer-name
     """Test if the version is checked correctly.
     """
     # Unmodified.

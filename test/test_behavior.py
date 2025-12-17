@@ -64,7 +64,7 @@ def test_open_template(qtbot, tmp_path, mock_run):
                       return_value=target_path):
         _app.open_template()
 
-    print(target_path)
+    # print(target_path)
     assert target_path.exists()
     assert target_path.stat().st_size > 10000 and target_path.stat().st_size < 20000
     assert len(mock_run) == 1
