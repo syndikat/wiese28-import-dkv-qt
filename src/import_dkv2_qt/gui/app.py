@@ -153,6 +153,14 @@ class Main(QWidget):
             import_to_dkv2(xlsx_filename=files[0],
                            dkv2_orig=files[1],
                            dkv2_new=files[2])
+            msg = QMessageBox()
+            msg.setIcon(QMessageBox.Icon.Information)
+            msg.setWindowTitle("DKV2-Import erfolgreich")
+            msg.setText("Der Import nach DKV2 scheint erfolgreich funktioniert zu haben.\n\n"
+                        "Du findest die gespeicherte Datei hier:\n\n"
+                        + files[2])
+            msg.setStandardButtons(QMessageBox.StandardButton.Ok)
+            msg.exec()
         except DKVBaseError as exc:
             ErrorDialog(exc).exec()
 
