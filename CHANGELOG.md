@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Notification when an import finishes without errors.
+- Better error dialog.
+- More automatic tests.
+
 ### Changed
 
 ### Deprecated
@@ -16,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 ### Fixed
+
+- Error handling.
 
 ### Security
 
